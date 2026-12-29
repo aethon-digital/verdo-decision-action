@@ -40,11 +40,23 @@ export function idempotencyKey(env: Record<string, string | undefined>, title: s
   return ["gha", env.GITHUB_REPOSITORY ?? "local", env.GITHUB_RUN_ID ?? "0", env.GITHUB_JOB ?? "job", hash].join(":").slice(0, 128);
 }
 
+/** The chosen option's text once decided, else "". Never `outcome`, which is the later review verdict. */
+export function chosenOption(d: Decision): string {
+  return (SETTLED as readonly string[]).includes(d.status) ? d.outcome_option_label ?? "" : "";
+}
+
+/** "approval" (a person with the authority approved it), "preference" (votes only), else "". */
+export function authorizationLevel(d: Decision): string {
+  const level = d.authorization?.level;
+  return (SETTLED as readonly string[]).includes(d.status) && (level === "approval" || level === "preference") ? level : "";
+}
+
 function setOutputs(deps: Deps, d: Decision): void {
   deps.setOutput("decision-id", d.decision_id);
   deps.setOutput("url", d.url);
   deps.setOutput("status", d.status);
-  deps.setOutput("outcome", d.outcome ?? "");
+  deps.setOutput("outcome", chosenOption(d));
+  deps.setOutput("authorization", authorizationLevel(d));
   deps.setOutput("settled", String((SETTLED as readonly string[]).includes(d.status)));
 }
 
@@ -93,8 +105,8 @@ export async function run(inputs: Inputs, deps: Deps): Promise<Result> {
   for (;;) {
     if ((SETTLED as readonly string[]).includes(decision.status)) {
       setOutputs(deps, decision);
-      await safeComment(deps, `✅ **Verdo decision settled:** ${decision.title}\n\nOutcome: **${decision.outcome ?? "(none recorded)"}**\n\n${decision.url}`);
-      return { ok: true, message: `Decided: ${decision.outcome ?? "(no outcome recorded)"}`, decision };
+      await safeComment(deps, `✅ **Verdo decision settled:** ${decision.title}\n\nOutcome: **${chosenOption(decision) || "(none recorded)"}**\n\n${decision.url}`);
+      return { ok: true, message: `Decided: ${chosenOption(decision) || "(no outcome recorded)"}`, decision };
     }
     if ((ENDED as readonly string[]).includes(decision.status)) {
       setOutputs(deps, decision);

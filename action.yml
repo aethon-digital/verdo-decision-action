@@ -58,6 +58,8 @@ outputs:
     description: The decision's status (active, decided, cancelled, ...).
   outcome:
     description: The winning option's text once decided; empty otherwise.
+  authorization:
+    description: "\"approval\" when a person with the authority approved it, \"preference\" when it was decided by votes only; empty otherwise."
   settled:
     description: "\"true\" when the decision is decided, otherwise \"false\"."
 

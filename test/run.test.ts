@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { deadlineToHours, InputError, readInputs, type Inputs } from "../src/inputs.js";
-import { idempotencyKey, run, type Deps } from "../src/run.js";
+import { authorizationLevel, idempotencyKey, run, type Deps } from "../src/run.js";
 import { targetNumber } from "../src/github.js";
 import { VerdoClient, VerdoError, type CreateRequest, type Decision } from "../src/verdo.js";
 
@@ -16,13 +16,17 @@ const BASE: Inputs = {
   baseUrl: "https://verdo.test",
 };
 
-const decision = (status: string, outcome: string | null = null): Decision => ({
+/** The live API's shape: the chosen option is outcome_option_label; outcome is the later review verdict, null until then. */
+const decision = (status: string, chosen: string | null = null, over: Partial<Decision> = {}): Decision => ({
   decision_id: "d1",
   title: BASE.title,
   status,
-  outcome,
+  outcome: null,
+  outcome_option_label: chosen,
+  authorization: { level: chosen ? "preference" : "none" },
   url: "https://verdo.test/dashboard/d/d1",
-  decided_at: outcome ? "2026-11-29T10:00:00Z" : null,
+  decided_at: chosen ? "2026-11-29T10:00:00Z" : null,
+  ...over,
 });
 
 /** A fake world: Verdo answers `statuses` in order to get(); time advances only by sleep(). */
@@ -59,7 +63,7 @@ describe("run", () => {
     expect(w.creates).toEqual([
       { title: BASE.title, options: ["Ship", "Wait"], deadline_hours: 2, channel_id: "C0123456789", idempotency_key: idempotencyKey(ENV, BASE.title), source_agent: "github-action" },
     ]);
-    expect(w.outputs).toEqual({ "decision-id": "d1", url: "https://verdo.test/dashboard/d/d1", status: "active", outcome: "", settled: "false" });
+    expect(w.outputs).toEqual({ "decision-id": "d1", url: "https://verdo.test/dashboard/d/d1", status: "active", outcome: "", authorization: "", settled: "false" });
     expect(w.elapsed()).toBe(0);
   });
 
@@ -124,6 +128,45 @@ describe("run", () => {
     const r = await run(BASE, w.deps);
     expect(r.ok).toBe(true);
     expect(warnings[0]).toMatch(/Could not post the comment: GitHub answered 403/);
+  });
+
+  it("a recorded review verdict is never the outcome", async () => {
+    const w = world([decision("implemented", "Ship", { outcome: "failed" })], { comment: true });
+    const r = await run(BASE, w.deps);
+    expect(r.message).toBe("Decided: Ship");
+    expect(w.outputs.outcome).toBe("Ship");
+    expect(w.comments.at(-1)).toContain("Outcome: **Ship**");
+    expect(JSON.stringify([r.message, w.outputs, w.comments])).not.toContain("failed");
+  });
+
+  it("with no chosen option, the outcome is empty: no fallback to the review verdict", async () => {
+    const w = world([decision("decided", null, { outcome: "success" })], { comment: true });
+    const r = await run(BASE, w.deps);
+    expect(w.outputs.outcome).toBe("");
+    expect(r.message).toBe("Decided: (no outcome recorded)");
+    expect(w.comments.at(-1)).toContain("Outcome: **(none recorded)**");
+  });
+
+  it("a reversed decision gives no outcome or authorization, even in create mode", async () => {
+    const w = world([decision("reversed", "Ship", { authorization: { level: "approval" } })]);
+    await run({ ...BASE, mode: "create", decisionId: "d1" }, w.deps);
+    expect(w.outputs).toMatchObject({ status: "reversed", outcome: "", authorization: "", settled: "false" });
+  });
+
+  it.each([
+    ["approval", "approval"],
+    ["preference", "preference"],
+    ["recorded_outcome", ""],
+    ["none", ""],
+    [null, ""],
+  ])("authorization level %s gives the output %o", async (level, expected) => {
+    const w = world([decision("decided", "Ship", { authorization: { level } })]);
+    await run(BASE, w.deps);
+    expect(w.outputs.authorization).toBe(expected);
+  });
+
+  it("a response without authorization gives an empty output", () => {
+    expect(authorizationLevel(decision("decided", "Ship", { authorization: undefined }))).toBe("");
   });
 
   it("decision-id follows an existing decision without creating one", async () => {

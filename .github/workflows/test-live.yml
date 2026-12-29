@@ -1,12 +1,31 @@
 name: Live test
-on: workflow_dispatch
+# Runs the action from the branch it is started on. With decision-id it only reads that decision
+# and checks the outputs; without one it opens a one-hour test decision.
+on:
+  workflow_dispatch:
+    inputs:
+      decision-id:
+        description: Follow this decision instead of opening one
+        required: false
+      expect-outcome:
+        description: With decision-id, the outcome it must give
+        required: false
+      expect-authorization:
+        description: With decision-id, the authorization it must give
+        required: false
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: aethon-digital/verdo-decision-action@v1
-        id: decision
+      - uses: actions/checkout@v7
+      - name: Open a decision
+        if: inputs.decision-id == ''
+        id: opened
+        uses: ./
         with:
           api-key: ${{ secrets.VERDO_API_KEY }}
           title: "CI live test: approve?"
@@ -15,7 +34,28 @@ jobs:
             No
           deadline: 1h
           mode: create
-      - run: |
-          echo "Decision ID: ${{ steps.decision.outputs.decision-id }}"
-          echo "URL: ${{ steps.decision.outputs.url }}"
-          echo "Status: ${{ steps.decision.outputs.status }}"
+      - name: Follow a decision
+        if: inputs.decision-id != ''
+        id: followed
+        uses: ./
+        with:
+          api-key: ${{ secrets.VERDO_API_KEY }}
+          decision-id: ${{ inputs.decision-id }}
+          timeout-minutes: 1
+      - name: Outputs
+        env:
+          OPENED: ${{ toJSON(steps.opened.outputs) }}
+          FOLLOWED: ${{ toJSON(steps.followed.outputs) }}
+        run: |
+          echo "opened: $OPENED"
+          echo "followed: $FOLLOWED"
+      - name: The outputs are the expected ones
+        if: inputs.decision-id != ''
+        env:
+          OUTCOME: ${{ steps.followed.outputs.outcome }}
+          AUTHORIZATION: ${{ steps.followed.outputs.authorization }}
+          EXPECT_OUTCOME: ${{ inputs.expect-outcome }}
+          EXPECT_AUTHORIZATION: ${{ inputs.expect-authorization }}
+        run: |
+          [ "$OUTCOME" = "$EXPECT_OUTCOME" ] || { echo "outcome: got '$OUTCOME', expected '$EXPECT_OUTCOME'"; exit 1; }
+          [ "$AUTHORIZATION" = "$EXPECT_AUTHORIZATION" ] || { echo "authorization: got '$AUTHORIZATION', expected '$EXPECT_AUTHORIZATION'"; exit 1; }
