@@ -31591,6 +31591,7 @@ function commenter(opts) {
 // Input parsing, pure: every rule the action enforces before it calls Verdo.
 const MIN_POLL_SECONDS = 15;
 const MAX_DEADLINE_HOURS = 720;
+const MAX_TAGS = 20;
 class InputError extends Error {
     constructor(message) {
         super(message);
@@ -31625,6 +31626,13 @@ function parseOptions(raw) {
         .split(/\r?\n/)
         .map((s) => s.trim())
         .filter(Boolean);
+}
+/** Tags, one per line or separated by commas; blanks and repeats are dropped. */
+function parseTags(raw) {
+    const tags = [...new Set(raw.split(/[\r\n,]/).map((s) => s.trim()).filter(Boolean))];
+    if (tags.length > MAX_TAGS)
+        throw new InputError(`tags must list at most ${MAX_TAGS} (got ${tags.length}).`);
+    return tags;
 }
 function intInput(name, raw, fallback, min) {
     if (raw.trim() === "")
@@ -31667,6 +31675,7 @@ function readInputs(get, now) {
         options,
         deadlineHours: deadlineRaw ? deadlineToHours(deadlineRaw, now) : undefined,
         channel,
+        tags: parseTags(get("tags")),
         mode,
         timeoutMinutes: intInput("timeout-minutes", get("timeout-minutes"), 60, 1),
         pollSeconds: intInput("poll-seconds", get("poll-seconds"), 30, MIN_POLL_SECONDS),
@@ -31799,6 +31808,7 @@ async function run(inputs, deps) {
             options: inputs.options,
             ...(inputs.deadlineHours !== undefined ? { deadline_hours: inputs.deadlineHours } : {}),
             ...(inputs.channel ? { channel_id: inputs.channel } : {}),
+            ...(inputs.tags.length > 0 ? { tags: inputs.tags } : {}),
             idempotency_key: idempotencyKey(deps.env, inputs.title),
             source_agent: "github-action",
         });
