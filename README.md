@@ -17,7 +17,7 @@ The action never decides anything itself: it asks, waits and reports. People dec
 
 ### Deploy gate
 
-Ask before deploying, and deploy only if the team votes for it. A plain vote gives `authorization: preference`; to require a named person's approval, see [Deploy only with an approval](#deploy-only-with-an-approval).
+Ask before deploying, and deploy only if the team votes for it. Without `tags`, the decision is a plain vote and gives `authorization: preference`; to require a named person's approval, see [Deploy only with an approval](#deploy-only-with-an-approval).
 
 ```yaml
 name: deploy
@@ -58,16 +58,12 @@ A job can wait at most 6 hours on GitHub-hosted runners, so keep `timeout-minute
 - `preference`: the option won a vote. People prefer it, but nobody with the authority to approve it has done so.
 - `approval`: the decision's owner or approver approved it.
 
-A decision this action opens is a plain vote, so it always gives `preference`. For an approval, open the decision in Verdo with an owner or approver, or let a routing rule assign one, then pass its ID as `decision-id`. This workflow deploys only when both the option and the approval are there:
+To ask for an approval, set `tags`. In Verdo, a routing rule that matches one of the tags assigns the approver; without a matching rule the decision stays a plain vote and gives `preference`. Create the rule first, for example "Deployment approval" for the tag `deployment`. This workflow deploys only when both the option and the approval are there:
 
 ```yaml
 name: deploy-approved
 on:
   workflow_dispatch:
-    inputs:
-      decision-id:
-        description: The Verdo decision that approves this deploy
-        required: true
 
 jobs:
   decide:
@@ -80,7 +76,13 @@ jobs:
         uses: aethon-digital/verdo-decision-action@v1
         with:
           api-key: ${{ secrets.VERDO_API_KEY }}
-          decision-id: ${{ inputs.decision-id }}
+          title: Deploy ${{ github.sha }} to production?
+          options: |
+            Ship it
+            Wait
+          tags: deployment
+          deadline: 4h
+          timeout-minutes: 240
 
   deploy:
     needs: decide
@@ -90,7 +92,7 @@ jobs:
       - run: echo "Deploying..."
 ```
 
-`authorization` doesn't say what was approved or when. Check that the decision is about this release before you pass its ID.
+You can also pass an existing decision's ID as `decision-id`. `authorization` doesn't say what was approved or when, so check that the decision is about this release first.
 
 ### PR comment
 
@@ -163,6 +165,7 @@ jobs:
 | `options` | unless `decision-id` | | 2 to 10 answers, one per line. |
 | `deadline` | no | 48 hours | When voting closes: `2h`, `90m`, `1d`, or an ISO 8601 time. At most 30 days. |
 | `channel` | no | | A Slack channel ID (`C0123456789`) to post the vote card in. Verdo's Slack app must be in the channel. |
+| `tags` | no | | Tags, one per line or separated by commas (at most 20). A Verdo routing rule that matches one assigns the approver. |
 | `mode` | no | `wait` | `wait`: poll until decided. `create`: open the decision and continue. |
 | `timeout-minutes` | no | `60` | How long `wait` waits before failing the step. The decision stays open. |
 | `poll-seconds` | no | `30` | Seconds between checks, at least 15. |
