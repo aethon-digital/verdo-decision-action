@@ -81,6 +81,7 @@ export async function run(inputs: Inputs, deps: Deps): Promise<Result> {
       options: inputs.options,
       ...(inputs.deadlineHours !== undefined ? { deadline_hours: inputs.deadlineHours } : {}),
       ...(inputs.channel ? { channel_id: inputs.channel } : {}),
+      ...(inputs.tags.length > 0 ? { tags: inputs.tags } : {}),
       idempotency_key: idempotencyKey(deps.env, inputs.title),
       source_agent: "github-action",
     });

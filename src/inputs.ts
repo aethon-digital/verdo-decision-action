@@ -9,6 +9,7 @@ export interface Inputs {
   options: string[];
   deadlineHours?: number;
   channel?: string;
+  tags: string[];
   mode: Mode;
   timeoutMinutes: number;
   pollSeconds: number;
@@ -19,6 +20,7 @@ export interface Inputs {
 
 export const MIN_POLL_SECONDS = 15;
 export const MAX_DEADLINE_HOURS = 720;
+export const MAX_TAGS = 20;
 
 export class InputError extends Error {
   constructor(message: string) {
@@ -53,6 +55,13 @@ export function parseOptions(raw: string): string[] {
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** Tags, one per line or separated by commas; blanks and repeats are dropped. */
+export function parseTags(raw: string): string[] {
+  const tags = [...new Set(raw.split(/[\r\n,]/).map((s) => s.trim()).filter(Boolean))];
+  if (tags.length > MAX_TAGS) throw new InputError(`tags must list at most ${MAX_TAGS} (got ${tags.length}).`);
+  return tags;
 }
 
 function intInput(name: string, raw: string, fallback: number, min: number): number {
@@ -93,6 +102,7 @@ export function readInputs(get: (name: string) => string, now: Date): Inputs {
     options,
     deadlineHours: deadlineRaw ? deadlineToHours(deadlineRaw, now) : undefined,
     channel,
+    tags: parseTags(get("tags")),
     mode,
     timeoutMinutes: intInput("timeout-minutes", get("timeout-minutes"), 60, 1),
     pollSeconds: intInput("poll-seconds", get("poll-seconds"), 30, MIN_POLL_SECONDS),
