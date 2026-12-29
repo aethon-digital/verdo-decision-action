@@ -7,6 +7,9 @@ on:
       decision-id:
         description: Follow this decision instead of opening one
         required: false
+      tags:
+        description: Without decision-id, tags for the new decision
+        required: false
       expect-outcome:
         description: With decision-id, the outcome it must give
         required: false
@@ -33,6 +36,7 @@ jobs:
             Yes
             No
           deadline: 1h
+          tags: ${{ inputs.tags }}
           mode: create
       - name: Follow a decision
         if: inputs.decision-id != ''
