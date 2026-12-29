@@ -6,6 +6,8 @@ export interface CreateRequest {
   options: string[];
   deadline_hours?: number;
   channel_id?: string;
+  /** Matched against the workspace's routing rules, which assign the approver. */
+  tags?: string[];
   idempotency_key: string;
   source_agent: string;
 }

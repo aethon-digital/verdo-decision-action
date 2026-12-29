@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { deadlineToHours, InputError, readInputs, type Inputs } from "../src/inputs.js";
+import { deadlineToHours, InputError, parseTags, readInputs, type Inputs } from "../src/inputs.js";
 import { authorizationLevel, idempotencyKey, run, type Deps } from "../src/run.js";
 import { targetNumber } from "../src/github.js";
 import { VerdoClient, VerdoError, type CreateRequest, type Decision } from "../src/verdo.js";
@@ -9,6 +9,7 @@ const BASE: Inputs = {
   apiKey: "vdok_test",
   title: "Ship this release this week?",
   options: ["Ship", "Wait"],
+  tags: [],
   mode: "wait",
   timeoutMinutes: 60,
   pollSeconds: 30,
@@ -65,6 +66,22 @@ describe("run", () => {
     ]);
     expect(w.outputs).toEqual({ "decision-id": "d1", url: "https://verdo.test/dashboard/d/d1", status: "active", outcome: "", authorization: "", settled: "false" });
     expect(w.elapsed()).toBe(0);
+  });
+
+  it("sends tags so a routing rule can assign the approver, and none when unset", async () => {
+    const w = world([decision("decided", "Ship", { authorization: { level: "approval" } })]);
+    await run({ ...BASE, tags: ["deployment"] }, w.deps);
+    expect(w.creates[0]!.tags).toEqual(["deployment"]);
+    expect(w.outputs.authorization).toBe("approval");
+    const plain = world([decision("active")]);
+    await run({ ...BASE, mode: "create" }, plain.deps);
+    expect(plain.creates[0]).not.toHaveProperty("tags");
+  });
+
+  it("parses tags from lines or commas, dropping blanks and repeats, at most 20", () => {
+    expect(parseTags("")).toEqual([]);
+    expect(parseTags(" deployment, prod\n\ndeployment\r\napi ")).toEqual(["deployment", "prod", "api"]);
+    expect(() => parseTags(Array.from({ length: 21 }, (_, i) => `t${i}`).join(","))).toThrow(InputError);
   });
 
   it("wait mode polls until decided and outputs the outcome", async () => {

@@ -21,6 +21,9 @@ inputs:
   channel:
     description: A Slack channel ID (C0123456789) to post the vote card in. Optional.
     required: false
+  tags:
+    description: Tags for the decision, one per line or separated by commas (at most 20). A Verdo routing rule that matches a tag assigns the approver. Optional.
+    required: false
   mode:
     description: "wait (default): poll until the decision is decided. create: open it and continue at once."
     required: false

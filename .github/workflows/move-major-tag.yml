@@ -1,0 +1,31 @@
+name: Move v1 to the new release
+# Workflows use @v1. When a release is published, v1 moves to it, unless a higher version exists.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  move:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name }}
+      - name: Move the major tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not vX.Y.Z; nothing to move."; exit 0; }
+          major="v${BASH_REMATCH[1]}"
+          highest="$(git tag --list "$major.*.*" --sort=-v:refname | head -1)"
+          if [ "$TAG" != "$highest" ]; then
+            echo "$highest is newer than $TAG; $major stays where it is."
+            exit 0
+          fi
+          git tag -f "$major" "$TAG^{commit}"
+          git push -f origin "refs/tags/$major"
