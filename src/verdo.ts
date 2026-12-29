@@ -23,7 +23,12 @@ export interface Decision {
   decision_id: string;
   title: string;
   status: string; // lifecycle status: draft, active, decided, implemented, stalled, cancelled, rejected, ...
+  /** The chosen option's text; null until one is chosen. */
+  outcome_option_label?: string | null;
+  /** The later review verdict (success, partial or failed). Never the chosen option. */
   outcome: string | null;
+  /** level: approval, preference, recorded_outcome or none. */
+  authorization?: { level?: string | null } | null;
   url: string;
   decided_at: string | null;
 }

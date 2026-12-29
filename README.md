@@ -17,7 +17,7 @@ The action never decides anything itself: it asks, waits and reports. People dec
 
 ### Deploy gate
 
-Ask before deploying, and deploy only if the team says so.
+Ask before deploying, and deploy only if the team votes for it. A plain vote gives `authorization: preference`; to require a named person's approval, see [Deploy only with an approval](#deploy-only-with-an-approval).
 
 ```yaml
 name: deploy
@@ -51,6 +51,47 @@ jobs:
 
 A job can wait at most 6 hours on GitHub-hosted runners, so keep `timeout-minutes` under 360. For longer decisions, use `mode: create` and a second workflow with `decision-id`.
 
+### Deploy only with an approval
+
+`outcome` says which option won. `authorization` says who stood behind it:
+
+- `preference`: the option won a vote. People prefer it, but nobody with the authority to approve it has done so.
+- `approval`: the decision's owner or approver approved it.
+
+A decision this action opens is a plain vote, so it always gives `preference`. For an approval, open the decision in Verdo with an owner or approver, or let a routing rule assign one, then pass its ID as `decision-id`. This workflow deploys only when both the option and the approval are there:
+
+```yaml
+name: deploy-approved
+on:
+  workflow_dispatch:
+    inputs:
+      decision-id:
+        description: The Verdo decision that approves this deploy
+        required: true
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      outcome: ${{ steps.verdo.outputs.outcome }}
+      authorization: ${{ steps.verdo.outputs.authorization }}
+    steps:
+      - id: verdo
+        uses: aethon-digital/verdo-decision-action@v1
+        with:
+          api-key: ${{ secrets.VERDO_API_KEY }}
+          decision-id: ${{ inputs.decision-id }}
+
+  deploy:
+    needs: decide
+    if: needs.decide.outputs.outcome == 'Ship it' && needs.decide.outputs.authorization == 'approval'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Deploying..."
+```
+
+`authorization` doesn't say what was approved or when. Check that the decision is about this release before you pass its ID.
+
 ### PR comment
 
 Ask on a pull request; the link and the outcome are posted as PR comments.
@@ -81,7 +122,7 @@ jobs:
 
 ### Agent PR
 
-An AI agent opened a PR: ask the team, and fail the check unless they approve.
+An AI agent opened a PR: ask the team, and fail the check unless they vote to merge.
 
 ```yaml
 name: agent-pr-review
@@ -137,12 +178,14 @@ jobs:
 | `url` | The decision's page in Verdo. |
 | `status` | `active`, `decided`, `cancelled`, `rejected`, `stalled`, ... |
 | `outcome` | The winning option's text once decided; empty otherwise. |
+| `authorization` | `approval` when the decision's owner or approver approved it, `preference` when it was decided by votes only; empty otherwise. |
 | `settled` | `true` when decided. |
 
 ## Behaviour
 
 - **wait** succeeds when the decision is decided. It fails when the decision is cancelled, rejected or stalls, and when `timeout-minutes` passes (the decision stays open in Verdo).
 - **Re-runs don't open duplicates.** Each run and job sends the same idempotency key on every attempt, so "Re-run jobs" follows the decision that is still open. Once a decision is decided, a re-run asks again; pass `decision-id` to reuse an answer.
+- **`outcome` is the option people chose**, not Verdo's later review of how the decision turned out. In v1.0.0 it was empty until that review; v1.0.1 fixes it.
 - The API key is masked in the logs and never printed.
 - Creating a decision counts toward your Verdo plan's daily API limit. Checking a decision does not.
 

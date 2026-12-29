@@ -24,4 +24,5 @@ jobs:
           echo "url:         ${{ steps.verdo.outputs.url }}"
           echo "status:      ${{ steps.verdo.outputs.status }}"
           echo "outcome:     ${{ steps.verdo.outputs.outcome }}"
+          echo "authorization: ${{ steps.verdo.outputs.authorization }}"
           echo "settled:     ${{ steps.verdo.outputs.settled }}"

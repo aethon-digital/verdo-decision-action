@@ -30,7 +30,7 @@ beforeAll(async () => {
         reads += 1;
         const decided = reads >= 2;
         return res.writeHead(200).end(
-          JSON.stringify({ decision: { decision_id: "d-dry", title: "Deploy?", status: decided ? "decided" : "active", outcome: decided ? "Deploy" : null, url: `${base}/dashboard/d/d-dry`, decided_at: null } }),
+          JSON.stringify({ decision: { decision_id: "d-dry", title: "Deploy?", status: decided ? "decided" : "active", outcome: null, outcome_option_label: decided ? "Deploy" : null, authorization: { level: decided ? "preference" : "none" }, url: `${base}/dashboard/d/d-dry`, decided_at: null } }),
         );
       }
       res.writeHead(404).end(JSON.stringify({ error: "not found" }));
@@ -86,6 +86,7 @@ describe.skipIf(!existsSync(DIST))("dist/index.js dry run", () => {
     // Written on open and again when decided; the runner keeps the last value of each.
     expect(outputs).toMatch(/settled<<\S+\r?\ntrue\r?\n/);
     expect(outputs).toMatch(/outcome<<\S+\r?\nDeploy\r?\n/);
+    expect(outputs).toMatch(/authorization<<\S+\r?\npreference\r?\n/);
     expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(["POST /api/zapier/decisions", "GET /api/zapier/decisions/d-dry", "GET /api/zapier/decisions/d-dry"]);
     expect(requests.every((q) => q.key === "vdok_dry")).toBe(true);
   }, 30_000);
